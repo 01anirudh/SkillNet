@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema({
     _id: { type: String, required: true },
+    clerkUpdatedAt: Number,
+    deleted: Boolean,
     email: { type: String, required: true },
     full_name: { type: String, required: true },
     username: { type: String, unique: true },
@@ -13,6 +15,11 @@ const userSchema = new mongoose.Schema({
     following: [{ type: String, ref: 'User' }],
     connections: [{ type: String, ref: 'User' }],
 }, { timestamps: true, minimize: false })
+
+// Keep a minimal deletion marker so stale events cannot re-create a profile.
+userSchema.pre(/^find|^countDocuments/, function () {
+    this.where({ deleted: { $ne: true } });
+});
 
 const User = mongoose.model('User', userSchema);
 

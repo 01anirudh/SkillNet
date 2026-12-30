@@ -8,7 +8,7 @@ import { addMessage, fetchMessages, resetMessages } from "../features/messages/m
 import toast from "react-hot-toast";
 
 const ChatBox = () => {
-  const {messages} = useSelector((state)=>state.messages);
+  const {messages, next, loading} = useSelector((state)=>state.messages);
   const {userId} = useParams();
   const {getToken} = useAuth();
   const dispatch = useDispatch();
@@ -19,11 +19,11 @@ const ChatBox = () => {
 
   const connections = useSelector((state)=>state.connections.connections);
 
-  const fetchUserMessages = async () => {
+  const fetchUserMessages = async (before) => {
     try{
       const token = await getToken();
-      dispatch(fetchMessages({token,userId}))
-    }catch{
+      await dispatch(fetchMessages({token,userId,before})).unwrap()
+    }catch(error){
       toast.error(error.message)
     }
   }
@@ -89,11 +89,12 @@ const ChatBox = () => {
         </div>
         <div className="p-5 md:px-10 h-full overflow-y-scroll">
           <div className="space-y-4 max-4xl mx-auto">
+            {next && <button disabled={loading} onClick={() => fetchUserMessages(next)}>Load older messages</button>}
             {messages
               .toSorted((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
-              .map((message, index) => (
+              .map((message) => (
                 <div
-                  key={index}
+                  key={message._id}
                   className={`flex flex-col ${
                     message.to_user_id !== user._id
                       ? "items-start"

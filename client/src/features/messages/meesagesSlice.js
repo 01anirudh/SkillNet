@@ -1,44 +1,44 @@
 import {createAsyncThunk, createSlice} from '@reduxjs/toolkit'
 import api from '../../api/axios'
-import { act } from 'react'
 
-const initialState = {
-    messages:[]
-}
+const initialState = { messages: [], next: null, loading: false, request: null }
 
-export  const fetchMessages = createAsyncThunk('messages/fetchMessages',
-    async ({token,userId})=>{
-        const {data} = await api.post('/api/message/get',{
-            to_user_id:userId},{
-            headers:{Authorization:`Bearer ${token}`}
-            })
-        return data.success?data:null;
+export const fetchMessages = createAsyncThunk('messages/fetchMessages',
+    async ({token,userId,before}) => {
+        const {data} = await api.post('/api/message/get', { to_user_id:userId, before }, {
+            headers:{ Authorization:'Bearer ' + token }
+        })
+        return data
     }
 )
 
 const messagesSlice = createSlice({
-    name:'messagges',
+    name:'messages',
     initialState,
     reducers:{
-        setMessages:(state,action)=>{
-            state.messages = action.payload;
-        },
+        setMessages:(state,action)=>{ state.messages = action.payload },
         addMessage:(state,action)=>{
-            state.messages = [...state.messages,action.payload]
+            if (!state.messages.some(m => m._id === action.payload._id)) state.messages.push(action.payload)
         },
-        resetMessages:(state,action)=>{
-            state.messages = [];
-        },
+        resetMessages:()=>initialState,
     },
-    extraReducers: (builder)=>{
-        builder.addCase(fetchMessages.fulfilled,(state,action)=>{
-            if(action.payload){
-                state.messages = action.payload.messages;
+    extraReducers: builder => {
+        builder.addCase(fetchMessages.pending, (state,action) => {
+            state.loading = true
+            state.request = action.meta.requestId
+        }).addCase(fetchMessages.fulfilled,(state,action)=>{
+            if (state.request !== action.meta.requestId) return
+            state.loading = false
+            const seen = new Set(state.messages.map(m => m._id))
+            for (const message of action.payload.messages) {
+                if (!seen.has(message._id)) state.messages.push(message)
             }
+            state.next = action.payload.next
+        }).addCase(fetchMessages.rejected,(state,action)=>{
+            if (state.request === action.meta.requestId) state.loading = false
         })
     }
-}) 
+})
 
-export const {setMessages,addMessage,resetMessages} = messagesSlice.actions;
-
-export default messagesSlice.reducer;
+export const {setMessages,addMessage,resetMessages} = messagesSlice.actions
+export default messagesSlice.reducer

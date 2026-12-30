@@ -11,7 +11,7 @@ import { inngest } from "../inngest/index.js";
 
 export const addUserStory = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const { content, media_type, background_color } = req.body;
         const media = req.file;
 
@@ -19,7 +19,7 @@ export const addUserStory = async (req, res) => {
 
         // upload media to imageKit
         if (media_type == 'image' || media_type == 'video') {
-            const fileBuffer = fs.readFileSync(media.path)
+            const fileBuffer = await fs.promises.readFile(media.path)
             const response = await imageKit.files.upload({
                 file: await toFile(fileBuffer, 'file'),
                 fileName: media.originalname,
@@ -36,9 +36,9 @@ export const addUserStory = async (req, res) => {
                     },
                 ],
             });
-            console.log("ImageKit Upload Response:", response);
+
             media_url = response.url;
-            console.log("Generated Media URL:", media_url);
+
         }
         //create Story
         const story = await Story.create({
@@ -56,21 +56,21 @@ export const addUserStory = async (req, res) => {
                 data: { storyId: story._id }
             })
         } catch (inngestError) {
-            console.error("Inngest Event Error:", inngestError);
+            console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
             // Don't fail the request if Inngest fails, just log it.
         }
 
         res.json({ success: true });
     } catch (error) {
-        console.error("Story Creation Error:", error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
 // Get User stories
 export const getStories = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const user = await User.findById(userId);
 
         //User connections and followings
@@ -78,18 +78,18 @@ export const getStories = async (req, res) => {
 
         const stories = await Story.find({
             user: { $in: userIds }
-        }).populate('user').sort({ createdAt: -1 });
+        }).populate('user', '-email').sort({ createdAt: -1 });
         res.json({ success: true, stories })
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
 // Delete User Story
 export const deleteStory = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const { storyId } = req.params;
 
         const story = await Story.findById(storyId);
@@ -105,7 +105,7 @@ export const deleteStory = async (req, res) => {
         res.json({ success: true, message: 'Story deleted successfully' });
 
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }

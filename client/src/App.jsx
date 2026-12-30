@@ -1,3 +1,4 @@
+import { subscribe } from './api/stream'
 import React, { useRef } from 'react'
 import { Route,Routes, useLocation } from 'react-router-dom'
 import Feed from './pages/Feed'
@@ -46,11 +47,7 @@ const App = () => {
   useEffect(()=>{
     if(user){
       const baseUrl = import.meta.env.VITE_BASEURL.replace(/\/$/, '');
-      const eventSource =new EventSource(baseUrl + '/api/message/' + user.id);
-
-      eventSource.onmessage = (event) =>{
-        const data = JSON.parse(event.data);
-        
+      return subscribe(baseUrl + '/api/message/' + encodeURIComponent(user.id), getToken, data => {
         if (data.type === 'like_update') {
             dispatch(updatePostLikes({ postId: data.postId, likes_count: data.likes_count }));
             return;
@@ -66,19 +63,9 @@ const App = () => {
             <Notification t={t} message={message}/>
           ),{position:'bottom-right'})
         }
-      }
-      eventSource.onerror = (err) => {
-        console.error("EventSource failed:", err);
-        // eventSource.close(); 
-        // Let browser try to reconnect automatically
-      };
-
-      return ()=>{
-        eventSource.close();
-      }
-      
+      })
     }
-  },[user,dispatch])
+  },[user?.id, getToken, dispatch])
 
   if (!isLoaded) {
     return <Loading />
