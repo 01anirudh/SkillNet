@@ -1,11 +1,14 @@
-export const protect = async (req, res, next) => {
+import { getAuth } from '@clerk/express';
+
+export function protect(req, res, next) {
     try {
-        const { userId } = req.auth;
-        if (!userId) {
-            return res.json({ success: false, message: "not authenticated" })
+        const { userId, sessionId, sessionClaims } = getAuth(req);
+        if (userId && sessionId) {
+            req.identity = { userId, expiresAt: sessionClaims?.exp * 1000 };
+            return next();
         }
-        next()
-    } catch (error) {
-        res.json({ success: false, message: error.message })
+    } catch {
+        // Missing Clerk middleware must also fail closed.
     }
+    return res.status(401).json({ success: false, message: 'Authentication required' });
 }

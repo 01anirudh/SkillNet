@@ -9,7 +9,7 @@ import { toFile } from '@imagekit/nodejs';
 // get user Data using userId
 export const getUserData = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const user = await User.findById(userId);
         if (!user) {
             return res.json({ success: false, message: "User not found" })
@@ -18,8 +18,8 @@ export const getUserData = async (req, res) => {
             res.json({ success: true, user });
         }
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
@@ -27,7 +27,7 @@ export const getUserData = async (req, res) => {
 
 export const updateUserData = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         let { username, bio, location, full_name } = req.body;
 
         const tempUser = await User.findById(userId);
@@ -54,7 +54,7 @@ export const updateUserData = async (req, res) => {
         const cover = req.files.cover && req.files.cover[0];
 
         if (profile) {
-            const fileBuffer = fs.readFileSync(profile.path)
+            const fileBuffer = await fs.promises.readFile(profile.path)
             // const response = imageKit.upload({
             //     file:buffer,
             //     filename:profile.originalname,
@@ -77,7 +77,7 @@ export const updateUserData = async (req, res) => {
         }
 
         if (cover) {
-            const fileBuffer = fs.readFileSync(cover.path)
+            const fileBuffer = await fs.promises.readFile(cover.path)
             const response = await imageKit.files.upload({ file: await toFile(fileBuffer, 'file'), fileName: profile.originalname });
 
 
@@ -100,8 +100,8 @@ export const updateUserData = async (req, res) => {
         res.json({ success: true, user, message: 'Profile updated succesfully' })
 
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
@@ -109,29 +109,31 @@ export const updateUserData = async (req, res) => {
 
 export const discoverUsers = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
 
         const { input } = req.body;
 
+        if (typeof input !== 'string' || input.length > 64) return res.sendStatus(400);
+        const pattern = new RegExp(input.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&'), 'i');
         const allUsers = await User.find(
             {
                 $or: [
-                    { username: new RegExp(input, 'i') },
-                    { email: new RegExp(input, 'i') },
-                    { full_name: new RegExp(input, 'i') },
-                    { location: new RegExp(input, 'i') },
+                    { username: pattern },
+                    { email: pattern },
+                    { full_name: pattern },
+                    { location: pattern },
 
 
                 ]
             }
-        )
+        ).limit(50).select('-email')
         const filteredUsers = allUsers.filter(user => user._id !== userId);
 
         res.json({ success: true, users: filteredUsers });
 
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
@@ -139,8 +141,9 @@ export const discoverUsers = async (req, res) => {
 
 export const followUser = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const { id } = req.body;
+        if (typeof id !== 'string' || !/^user_[a-zA-Z0-9_-]{1,128}$/.test(id) || id === userId) return res.sendStatus(400);
 
         const user = await User.findById(userId)
 
@@ -160,8 +163,8 @@ export const followUser = async (req, res) => {
         res.json({ success: true, message: "Now you are following this user" })
 
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
@@ -169,8 +172,9 @@ export const followUser = async (req, res) => {
 
 export const unfollowUser = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const { id } = req.body;
+        if (typeof id !== 'string' || !/^user_[a-zA-Z0-9_-]{1,128}$/.test(id) || id === userId) return res.sendStatus(400);
 
         const user = await User.findById(userId);
 
@@ -189,16 +193,17 @@ export const unfollowUser = async (req, res) => {
         res.json({ success: true, message: "You are no longer following this user" })
 
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
 
 export const sendConnectionRequest = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const { id } = req.body;
+        if (typeof id !== 'string' || !/^user_[a-zA-Z0-9_-]{1,128}$/.test(id) || id === userId) return res.sendStatus(400);
 
         // Check if user has sent more than 20 connection requests in the last 24 hours
         const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -206,7 +211,7 @@ export const sendConnectionRequest = async (req, res) => {
             from_user_id: userId,
             createdAt: { $gt: last24Hours }
         })
-        if (connectionRequests >= 20) {
+        if (connectionRequests.length >= 20) {
             return res.json({ success: false, message: 'You have sent more than 20 connection request in the last 24 hours' })
         }
 
@@ -235,15 +240,15 @@ export const sendConnectionRequest = async (req, res) => {
         }
         return res.json({ success: false, message: 'Connection request pending' })
     } catch (error) {
-        return res.json({ success: false, message: error.message });
+        return res.json({ success: false, message: "Request failed" });
     }
 }
 
 
 export const getUserConnections = async (req, res) => {
     try {
-        const { userId } = req.auth;
-        const user = await User.findById(userId).populate('connections followers following');
+        const { userId } = req.identity;
+        const user = await User.findById(userId).populate('connections followers following', '-email');
 
         // Deduplicate connections using Set and Map to ensure unique objects by _id
         const uniqueConnections = Array.from(new Map(user.connections.map(item => [item._id.toString(), item])).values());
@@ -254,18 +259,19 @@ export const getUserConnections = async (req, res) => {
         const following = uniqueFollowing.filter(f => f);
         const followers = uniqueFollowers.filter(f => f);
 
-        const pendingConnections = (await Connection.find({ to_user_id: userId, status: 'pending' }).populate('from_user_id')).map((connection) => connection.from_user_id).filter(c => c);
+        const pendingConnections = (await Connection.find({ to_user_id: userId, status: 'pending' }).populate('from_user_id', '-email')).map((connection) => connection.from_user_id).filter(c => c);
         res.json({ success: true, connections, followers, following, pendingConnections })
     } catch (error) {
-        return res.json({ success: false, message: error.message });
+        return res.json({ success: false, message: "Request failed" });
     }
 }
 
 
 export const acceptConnectionRequest = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const { id } = req.body;
+        if (typeof id !== 'string' || !/^user_[a-zA-Z0-9_-]{1,128}$/.test(id) || id === userId) return res.sendStatus(400);
 
         const connection = await Connection.findOne({ from_user_id: id, to_user_id: userId });
 
@@ -295,7 +301,7 @@ export const acceptConnectionRequest = async (req, res) => {
         res.json({ success: true, message: 'Connection accepted successfully' });
 
     } catch (error) {
-        return res.json({ success: false, message: error.message });
+        return res.json({ success: false, message: "Request failed" });
     }
 }
 
@@ -304,23 +310,24 @@ export const acceptConnectionRequest = async (req, res) => {
 export const getUserProfiles = async (req, res) => {
     try {
         const { profileId } = req.body;
-        const profile = await User.findById(profileId);
+        if (typeof profileId !== 'string') return res.sendStatus(400);
+        const profile = await User.findById(profileId).select('-email');
         if (!profile) {
             return res.json({ success: false, message: "Profile not found" });
         }
-        const posts = await Post.find({ user: profileId }).populate('user')
+        const posts = await Post.find({ user: profileId }).populate('user', '-email')
 
         res.json({ success: true, profile, posts });
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
 }
 
 // Get Suggested Users
 export const getSuggestedUsers = async (req, res) => {
     try {
-        const { userId } = req.auth;
+        const { userId } = req.identity;
         const limit = parseInt(req.query.limit) || 5;
 
         // Get current user to access their following list
@@ -343,7 +350,7 @@ export const getSuggestedUsers = async (req, res) => {
         res.json({ success: true, users });
 
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.warn(JSON.stringify({event:"request_failed",requestId:req.id}));
+        res.json({ success: false, message: "Request failed" });
     }
-}   
+}

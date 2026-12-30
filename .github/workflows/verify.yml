@@ -1,0 +1,23 @@
+name: Verify
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: server
+        run: |
+          npm ci --ignore-scripts
+          node --check server.js
+          for f in {controllers,routes,models,configs,utils,middlewares,inngest}/*.js; do node --check "$f"; done
+          npm test
+      - working-directory: client
+        run: npm ci --ignore-scripts && npm run build
